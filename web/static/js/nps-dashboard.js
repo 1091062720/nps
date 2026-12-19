@@ -234,7 +234,10 @@
         $('#overview_cpu_bar').css('width', cpu + '%');
         $('#overview_memory').text(fmtNumber(mem, 1) + '%');
         $('#overview_memory_bar').css('width', mem + '%');
-        var loads = (cur.load1 != null ? cur.load1 : 0) + ' / ' + (cur.load5 != null ? cur.load5 : 0) + ' / ' + (cur.load15 != null ? cur.load15 : 0);
+        var l1 = cur.l1 != null ? cur.l1 : cur.load1;
+        var l5 = cur.l5 != null ? cur.l5 : cur.load5;
+        var l15 = cur.l15 != null ? cur.l15 : cur.load15;
+        var loads = (l1 != null ? l1 : 0) + ' / ' + (l5 != null ? l5 : 0) + ' / ' + (l15 != null ? l15 : 0);
         $('#overview_load').text(loads);
         $('#overview_tcp').text(Math.round(Number(cur.tcp) || 0));
         $('#overview_udp').text(Math.round(Number(cur.udp) || 0));
