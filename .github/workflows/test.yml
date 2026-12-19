@@ -19,4 +19,8 @@ jobs:
           cache: true
       - name: Compile and test changed packages
         run: |
-          go test ./lib/common ./lib/install ./bridge ./client ./server ./web/controllers ./cmd/nps ./cmd/npc
+          go test ./lib/common ./lib/install ./bridge ./client ./server ./web/controllers ./cmd/nps
+          # cmd/npc contains two standalone entrypoints (npc.go and sdk.go);
+          # build the CLI entry explicitly, the same way Dockerfile.npc does.
+          go build -o /tmp/npc-check ./cmd/npc/npc.go
+          go build -o /tmp/nps-check ./cmd/nps/nps.go
