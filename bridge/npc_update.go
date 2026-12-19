@@ -9,7 +9,11 @@ import (
 	"ehang.io/nps/lib/common"
 	"ehang.io/nps/lib/conn"
 	"ehang.io/nps/lib/file"
+	"ehang.io/nps/lib/install"
 )
+
+// minNPCUpdateVersion is the first NPC build that understands NPC_UPDATE.
+const minNPCUpdateVersion = "0.26.41.1"
 
 // NPCUpdateClientState is the per-client state of a pushed NPC update.
 type NPCUpdateClientState struct {
@@ -205,12 +209,29 @@ func (s *Bridge) StartNPCUpdate(targetVersion string, clientID int) (*NPCUpdateT
 	cmd := common.NPCUpdateCommand{TaskID: task.ID, Version: targetVersion}
 	payload, err := json.Marshal(cmd)
 	if err != nil {
-		s.setNPCUpdateClientState(task.ID, -1, "error", err.Error(), "")
-		return s.GetNPCUpdateTask(task.ID), nil
+		s.updateMu.Lock()
+		for _, c := range task.Clients {
+			c.Status = "error"
+			c.Message = "构造更新指令失败: " + err.Error()
+		}
+		recomputeNPCUpdateTask(task)
+		result := cloneTask(task)
+		s.updateMu.Unlock()
+		return result, nil
 	}
 	frame := append([]byte(common.NPC_UPDATE), mustFrame(payload)...)
 	for i, t := range targets {
-		if _, writeErr := t.signal.Write(frame); writeErr != nil {
+		if install.IsVersionOlder(t.version, minNPCUpdateVersion) {
+			s.updateMu.Lock()
+			task.Clients[i].Status = "error"
+			task.Clients[i].Message = "客户端版本过旧，请先手动升级到 " + minNPCUpdateVersion + " 或更新版本"
+			s.updateMu.Unlock()
+			continue
+		}
+		_ = t.signal.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		_, writeErr := t.signal.Write(frame)
+		_ = t.signal.SetWriteDeadline(time.Time{})
+		if writeErr != nil {
 			s.updateMu.Lock()
 			task.Clients[i].Status = "error"
 			task.Clients[i].Message = "下发失败: " + writeErr.Error()

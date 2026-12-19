@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const defaultUpdateRepo = "1091062720/nps"
@@ -27,6 +28,10 @@ const defaultUpdateRepo = "1091062720/nps"
 var updateRepo = defaultUpdateRepo
 
 var validReleaseTag = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// Release archives are several megabytes and GitHub can be slow from some
+// regions, so downloads use a separate, much longer timeout than metadata calls.
+var releaseDownloadClient = &http.Client{Timeout: 10 * time.Minute}
 
 func init() {
 	if v := strings.TrimSpace(os.Getenv("NPS_UPDATE_REPO")); v != "" {
@@ -415,7 +420,7 @@ func downloadVersionAndUnpack(bin, unpackPath, ver string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "nps-updater")
-	resp, err := metadataClient.Do(req)
+	resp, err := releaseDownloadClient.Do(req)
 	if err != nil {
 		return "", err
 	}

@@ -16,7 +16,7 @@ func TestStartNPCUpdateAndNotice(t *testing.T) {
 	defer clientSide.Close()
 
 	b := &Bridge{disconnectTime: 60}
-	b.Client.Store(7, &Client{signal: conn.NewConn(serverSide), Version: "0.26.41"})
+	b.Client.Store(7, &Client{signal: conn.NewConn(serverSide), Version: "0.26.41.1"})
 
 	type result struct {
 		task *NPCUpdateTask
