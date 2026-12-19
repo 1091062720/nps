@@ -75,6 +75,13 @@ body.nps-dashboard-page {
     border-radius: 9px;
 }
 .nps-dashboard-page .footer.fixed {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    margin-top: 4px;
+    padding: 16px 28px 18px;
     background: transparent;
     border-top: 1px solid #e7ecf4;
     color: #94a3b8;
