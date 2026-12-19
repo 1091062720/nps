@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"strings"
+	"time"
 
 	"ehang.io/nps/lib/file"
 	"ehang.io/nps/lib/install"
@@ -52,6 +53,24 @@ func (s *IndexController) CheckUpdate() {
 			"release_url":     channel["release_url"],
 		}
 	}
+	s.ServeJSON()
+	s.StopRun()
+}
+
+// Metrics returns persisted system metric history for the dashboard.
+// Query: range=today|week|month
+func (s *IndexController) Metrics() {
+	if !file.GetDb().GetGlobalSettings().SystemInfoDisplay {
+		s.Data["json"] = map[string]interface{}{"status": 0, "msg": "系统信息展示已关闭"}
+		s.ServeJSON()
+		s.StopRun()
+		return
+	}
+	res := tool.QueryMetrics(s.GetString("range"), time.Local, time.Now())
+	s.Data["json"] = struct {
+		Status int `json:"status"`
+		*tool.MetricsResponse
+	}{Status: 1, MetricsResponse: &res}
 	s.ServeJSON()
 	s.StopRun()
 }

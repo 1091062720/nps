@@ -1,886 +1,253 @@
-<div class="wrapper wrapper-content">
-    <div class="row">
-        <div class="col-lg-3">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-connectionport"></h5>
-                </div>
-                <div class="ibox-content">
-                    <h1 class="no-margins">{{.p1}}</h1>
-                </div>
+<div class="wrapper wrapper-content nps-dashboard">
+    <section class="nps-hero">
+        <div class="nps-hero-copy">
+            <span class="nps-kicker"><i class="fa fa-tachometer-alt"></i> NPS CONTROL CENTER</span>
+            <h1>运行总览</h1>
+            <p>实时掌握节点资源、连接状态与流量趋势</p>
+        </div>
+        <div class="nps-hero-meta">
+            <span class="nps-hero-chip"><i class="fa fa-circle"></i> 服务运行中</span>
+            <span class="nps-hero-chip nps-hero-version">当前版本 <strong>{{.data.version}}</strong></span>
+        </div>
+    </section>
+
+    <section class="nps-kpi-grid">
+        <div class="nps-kpi nps-kpi-blue">
+            <div class="nps-kpi-icon"><i class="fa fa-server"></i></div>
+            <div class="nps-kpi-body">
+                <span class="nps-kpi-label" langtag="word-connectionport"></span>
+                <strong class="nps-kpi-value">{{.p1}}</strong>
+                <span class="nps-kpi-hint">服务监听端口</span>
             </div>
         </div>
-        <div class="col-lg-3">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-totalclients"></h5>
-                </div>
-                <div class="ibox-content">
-                    <h1 class="no-margins">{{.data.clientCount}}</h1>
-                </div>
+        <div class="nps-kpi nps-kpi-violet">
+            <div class="nps-kpi-icon"><i class="fa fa-desktop"></i></div>
+            <div class="nps-kpi-body">
+                <span class="nps-kpi-label" langtag="word-totalclients"></span>
+                <strong class="nps-kpi-value">{{.data.clientCount}}</strong>
+                <span class="nps-kpi-hint">已登记的客户端</span>
             </div>
         </div>
-        <div class="col-lg-3">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                {{/*<span class="label label-primary pull-right">今日</span>*/}}
-                    <h5 langtag="word-onlineclients"></h5>
-                </div>
-                <div class="ibox-content">
-                    <h1 class="no-margins">{{.data.clientOnlineCount}}</h1>
-                {{/*<div class="stat-percent font-bold text-navy">44% <i class="fa fa-level-up"></i></div>*/}}
-                {{/*<small>新访客</small>*/}}
-                </div>
+        <div class="nps-kpi nps-kpi-green">
+            <div class="nps-kpi-icon"><i class="fa fa-signal"></i></div>
+            <div class="nps-kpi-body">
+                <span class="nps-kpi-label" langtag="word-onlineclients"></span>
+                <strong class="nps-kpi-value">{{.data.clientOnlineCount}}</strong>
+                <span class="nps-kpi-hint">当前在线连接</span>
             </div>
         </div>
-        <div class="col-lg-3">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-tcpconnections"></h5>
-                </div>
-                <div class="ibox-content">
-                    <h1 class="no-margins">{{.data.tcpCount}}</h1>
-                </div>
+        <div class="nps-kpi nps-kpi-amber">
+            <div class="nps-kpi-icon"><i class="fa fa-bolt"></i></div>
+            <div class="nps-kpi-body">
+                <span class="nps-kpi-label" langtag="word-tcpconnections"></span>
+                <strong class="nps-kpi-value">{{.data.tcpCount}}</strong>
+                <span class="nps-kpi-hint">客户端活跃连接数</span>
             </div>
         </div>
+    </section>
+
+    {{if eq true .system_info_display}}
+    <section class="nps-card nps-monitor" id="monitorSection">
+        <div class="nps-section-head">
+            <div>
+                <h2 class="nps-section-title"><span class="nps-title-icon"><i class="fa fa-chart-line"></i></span>系统资源趋势</h2>
+                <p class="nps-subtitle">后台按分钟采样并持久化，支持今日、本周、本月聚合查看</p>
+            </div>
+            <div class="nps-monitor-controls">
+                <div class="nps-range-tabs" role="tablist" aria-label="统计范围">
+                    <button type="button" class="nps-range-btn is-active" data-range="today">今日</button>
+                    <button type="button" class="nps-range-btn" data-range="week">本周</button>
+                    <button type="button" class="nps-range-btn" data-range="month">本月</button>
+                </div>
+                <button type="button" class="nps-icon-btn" id="metricsRefreshBtn" title="刷新统计" aria-label="刷新统计"><i class="fa fa-sync-alt"></i></button>
+            </div>
+        </div>
+        <div class="nps-monitor-meta">
+            <span id="metricsCaption">正在加载今日数据...</span>
+            <span id="metricsUpdated"></span>
+        </div>
+        <div class="nps-summary-grid" id="metricsSummary">
+            <div class="nps-sum-card nps-sum-blue">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>CPU 使用率</div>
+                <div class="nps-sum-value" id="sumCpuAvg">--</div>
+                <div class="nps-sum-foot" id="sumCpuMax">峰值 --</div>
+            </div>
+            <div class="nps-sum-card nps-sum-cyan">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>内存使用率</div>
+                <div class="nps-sum-value" id="sumMemAvg">--</div>
+                <div class="nps-sum-foot" id="sumMemMax">峰值 --</div>
+            </div>
+            <div class="nps-sum-card nps-sum-violet">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>系统负载 1m</div>
+                <div class="nps-sum-value" id="sumLoadAvg">--</div>
+                <div class="nps-sum-foot" id="sumLoadMax">峰值 --</div>
+            </div>
+            <div class="nps-sum-card nps-sum-green">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>活跃连接</div>
+                <div class="nps-sum-value" id="sumConnAvg">--</div>
+                <div class="nps-sum-foot" id="sumConnMax">峰值 --</div>
+            </div>
+            <div class="nps-sum-card nps-sum-amber">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>峰值带宽</div>
+                <div class="nps-sum-value" id="sumPeakIn">--</div>
+                <div class="nps-sum-foot" id="sumPeakOut">出站 --</div>
+            </div>
+            <div class="nps-sum-card nps-sum-rose">
+                <div class="nps-sum-head"><span class="nps-sum-dot"></span>区间流量</div>
+                <div class="nps-sum-value" id="sumTrafficIn">--</div>
+                <div class="nps-sum-foot" id="sumTrafficOut">出站 --</div>
+            </div>
+        </div>
+        <div class="nps-chart-grid">
+            <div class="nps-chart-card">
+                <div class="nps-chart-head"><h4>系统负载</h4><span>1 / 5 / 15 分钟平均</span></div>
+                <div id="load" class="nps-chart"></div>
+            </div>
+            <div class="nps-chart-card">
+                <div class="nps-chart-head"><h4>处理器</h4><span>CPU 使用率</span></div>
+                <div id="cpu" class="nps-chart"></div>
+            </div>
+            <div class="nps-chart-card">
+                <div class="nps-chart-head"><h4>内存</h4><span>物理内存 / Swap</span></div>
+                <div id="memory" class="nps-chart"></div>
+            </div>
+            <div class="nps-chart-card">
+                <div class="nps-chart-head"><h4>连接数</h4><span>已建立的 TCP / UDP 连接</span></div>
+                <div id="connections" class="nps-chart"></div>
+            </div>
+            <div class="nps-chart-card nps-chart-wide">
+                <div class="nps-chart-head"><h4>带宽</h4><span>入站 / 出站实时速率</span></div>
+                <div id="bandwidth" class="nps-chart nps-chart-sm"></div>
+            </div>
+        </div>
+        <div class="nps-empty" id="metricsEmpty" style="display:none;">
+            <div class="nps-empty-icon"><i class="fa fa-chart-area"></i></div>
+            <strong id="metricsEmptyTitle">正在采集数据</strong>
+            <span id="metricsEmptyText">新版本的监控数据正在累积，稍后刷新即可查看趋势。</span>
+        </div>
+    </section>
+    {{end}}
+
+    <div class="nps-two-col">
+        <section class="nps-card">
+            <div class="nps-section-head nps-section-head-compact">
+                <div><h2 class="nps-section-title"><span class="nps-title-icon nps-title-pink"><i class="fa fa-chart-pie"></i></span>流量分布</h2><p class="nps-subtitle">客户端累计入站与出站流量</p></div>
+            </div>
+            <div id="flow" class="nps-pie-chart"></div>
+        </section>
+        <section class="nps-card">
+            <div class="nps-section-head nps-section-head-compact">
+                <div><h2 class="nps-section-title"><span class="nps-title-icon nps-title-violet"><i class="fa fa-chart-pie"></i></span><span langtag="word-type"></span></h2><p class="nps-subtitle">已配置的隧道与站点类型</p></div>
+            </div>
+            <div id="counts" class="nps-pie-chart"></div>
+        </section>
     </div>
 
-
-    <div class="row">
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-configurationinformation"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
+    <div class="nps-info-grid">
+        <section class="nps-card">
+            <div class="nps-section-head nps-section-head-compact">
+                <div><h2 class="nps-section-title"><span class="nps-title-icon nps-title-cyan"><i class="fa fa-sliders-h"></i></span><span langtag="word-configurationinformation"></span></h2></div>
+            </div>
+            <div class="nps-kv-grid">
+                <div class="nps-kv"><span langtag="word-bridgingmode"></span><strong>{{.data.bridgeType}}</strong></div>
+                <div class="nps-kv"><span langtag="word-httpport"></span><strong>{{.data.httpProxyPort}}</strong></div>
+                <div class="nps-kv"><span langtag="word-httpsport"></span><strong>{{.data.httpsProxyPort}}</strong></div>
+                <div class="nps-kv"><span langtag="word-iprestriction"></span><strong langtag="word-{{.data.ipLimit}}"></strong></div>
+                <div class="nps-kv"><span langtag="word-trafficdatapersistence"></span><strong>{{.data.flowStoreInterval}}</strong></div>
+                <div class="nps-kv"><span langtag="word-loglevel"></span><strong>{{.data.logLevel}}</strong></div>
+                <div class="nps-kv"><span langtag="word-p2pport"></span><strong>{{.data.p2pPort}}</strong></div>
+                <div class="nps-kv"><span langtag="word-serveriP"></span><strong>{{.data.serverIp}}</strong></div>
+            </div>
+        </section>
+        <section class="nps-card">
+            <div class="nps-section-head nps-section-head-compact">
+                <div><h2 class="nps-section-title"><span class="nps-title-icon nps-title-green"><i class="fa fa-heartbeat"></i></span><span langtag="word-systeminformation"></span></h2><p class="nps-subtitle">当前时刻的实时采样值</p></div>
+            </div>
+            <div class="nps-live-bars">
+                <div class="nps-live-item">
+                    <div class="nps-live-row"><span langtag="word-cpu"></span><strong id="overview_cpu"></strong></div>
+                    <div class="nps-progress"><div id="overview_cpu_bar" class="nps-progress-bar nps-bar-blue"></div></div>
                 </div>
-                <div class="ibox-content no-padding">
-                    <ul class="list-group">
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-bridgingmode"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.bridgeType}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-httpport"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.httpProxyPort}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-httpsport"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.httpsProxyPort}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-iprestriction"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong langtag="word-{{.data.ipLimit}}"></strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-trafficdatapersistence"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.flowStoreInterval}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-loglevel"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.logLevel}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-p2pport"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.p2pPort}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-serveriP"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.serverIp}}</strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-serverversion"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong>{{.data.version}}</strong>
-                                    <span id="update_check_result" style="display:none;">
-                                        <a id="update_available" class="label label-warning" style="display:none;margin-left:6px;" href="https://github.com/1091062720/nps/releases/latest" target="_blank" rel="noopener noreferrer">
-                                            <span langtag="word-newversionavailable"></span> <span id="update_latest_version"></span>
-                                        </a>
-                                        <span id="update_latest" class="label label-success" style="display:none;margin-left:6px;" langtag="word-alreadylatest"></span>
-                                        <span id="update_failed" class="label label-default" style="display:none;margin-left:6px;" langtag="word-updatecheckfailed"></span>
-                                    </span>
-                                </div>
-                            </div>
-                        </li>
-                        {{if eq true .isAdmin}}
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-5">
-                                    <strong>NPC 客户端更新</strong>
-                                </div>
-                                <div class="col-sm-7 text-right">
-                                    <button type="button" class="btn btn-xs btn-default" onclick="npcUpdateCheck(true)" title="重新检查 GitHub Release">
-                                        <i class="fa fa-refresh"></i> 检测更新
-                                    </button>
-                                    <button type="button" id="npc_update_all" class="btn btn-xs btn-warning" onclick="npcPushUpdate(0)" disabled>
-                                        <i class="fa fa-cloud-download"></i> 同步更新全部
-                                    </button>
-                                </div>
-                            </div>
-                            <div id="npc_update_summary" class="small text-muted" style="margin-top:4px;">正在检测...</div>
-                            <div id="npc_update_clients" style="margin-top:4px;"></div>
-                            <div id="npc_update_task" class="small" style="margin-top:4px;"></div>
-                        </li>
-                        {{end}}
-                    </ul>
+                <div class="nps-live-item">
+                    <div class="nps-live-row"><span langtag="word-memory"></span><strong id="overview_memory"></strong></div>
+                    <div class="nps-progress"><div id="overview_memory_bar" class="nps-progress-bar nps-bar-cyan"></div></div>
                 </div>
             </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-systeminformation"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content no-padding">
-                    <ul class="list-group">
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-cpu"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_cpu"></strong>
-                                </div>
-                            </div>
-                            <div class="progress progress-small">
-                                <div id="overview_cpu_bar" class="progress-bar"></div>
-                            </div>
-                        </li>
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-memory"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_memory"></strong>
-                                </div>
-                            </div>
-                            <div class="progress progress-small">
-                                <div id="overview_memory_bar" class="progress-bar"></div>
-                            </div>
-                        </li>
-                        <li class="list-group-item">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-load"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_load"></strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-tcpconnections_established"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_tcp"></strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-udpconnections_established"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_udp"></strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-outbandwidth"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_send"></strong>
-                                </div>
-                            </div>
-                        </li>
-                        <li class="list-group-item ">
-                            <div class="row">
-                                <div class="col-sm-6">
-                                    <strong langtag="word-inbandwidth"></strong>
-                                </div>
-                                <div class="col-sm-6 text-right">
-                                    <strong id="overview_recv"></strong>
-                                </div>
-                            </div>
-                        </li>
-                    </ul>
-                </div>
+            <div class="nps-live-grid">
+                <div class="nps-live-tile"><span langtag="word-load"></span><strong id="overview_load"></strong></div>
+                <div class="nps-live-tile"><span langtag="word-tcpconnections_established"></span><strong id="overview_tcp"></strong></div>
+                <div class="nps-live-tile"><span langtag="word-udpconnections_established"></span><strong id="overview_udp"></strong></div>
+                <div class="nps-live-tile"><span langtag="word-outbandwidth"></span><strong id="overview_send"></strong></div>
+                <div class="nps-live-tile"><span langtag="word-inbandwidth"></span><strong id="overview_recv"></strong></div>
             </div>
-        </div>
+        </section>
     </div>
 
-{{if eq true .system_info_display}}
-    <div class="row">
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-load"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
+    <section class="nps-card nps-update-card">
+        <div class="nps-section-head nps-section-head-compact">
+            <div><h2 class="nps-section-title"><span class="nps-title-icon nps-title-amber"><i class="fa fa-cloud-download-alt"></i></span>版本与更新</h2><p class="nps-subtitle">服务端版本检测与 NPC 客户端批量更新</p></div>
+        </div>
+        <div class="nps-update-grid{{if ne true .isAdmin}} nps-update-grid-single{{end}}">
+            <div class="nps-update-block">
+                <div class="nps-update-block-head">
+                    <div class="nps-update-title"><span class="nps-update-icon"><i class="fa fa-server"></i></span><div><strong>NPS 服务端</strong><small>当前版本 v{{.data.version}}</small></div></div>
+                    <button type="button" class="nps-btn nps-btn-ghost" onclick="npcUpdateCheck(true)"><i class="fa fa-refresh"></i> 检测更新</button>
                 </div>
-                <div class="ibox-content">
-                    <div id="load" style="height: 300px"></div>
+                <div class="nps-update-body">
+                    <span id="update_check_result" class="nps-update-result" style="display:none;">
+                        <a id="update_available" class="nps-badge nps-badge-amber" style="display:none;" href="https://github.com/1091062720/nps/releases/latest" target="_blank" rel="noopener noreferrer"><i class="fa fa-arrow-circle-up"></i> 发现新版本 <span id="update_latest_version"></span></a>
+                        <span id="update_latest" class="nps-badge nps-badge-green" style="display:none;"><i class="fa fa-check-circle"></i> 已是最新版本</span>
+                        <span id="update_failed" class="nps-badge nps-badge-muted" style="display:none;"><i class="fa fa-info-circle"></i> 检查失败</span>
+                    </span>
                 </div>
             </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-cpu"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
+            {{if eq true .isAdmin}}
+            <div class="nps-update-block">
+                <div class="nps-update-block-head">
+                    <div class="nps-update-title"><span class="nps-update-icon nps-update-icon-green"><i class="fa fa-desktop"></i></span><div><strong>NPC 客户端</strong><small>在线版本与远程更新</small></div></div>
+                    <div class="nps-update-actions">
+                        <button type="button" class="nps-btn nps-btn-ghost" onclick="npcUpdateCheck(true)"><i class="fa fa-refresh"></i> 刷新</button>
+                        <button type="button" id="npc_update_all" class="nps-btn nps-btn-primary" onclick="npcPushUpdate(0)" disabled><i class="fa fa-cloud-download"></i> 同步更新全部</button>
                     </div>
                 </div>
-                <div class="ibox-content">
-                    <div id="cpu" style="height: 300px"></div>
+                <div class="nps-update-body">
+                    <div id="npc_update_summary" class="nps-update-summary">正在检测...</div>
+                    <div id="npc_update_clients" class="nps-npc-list"></div>
+                    <div id="npc_update_task" class="nps-update-task"></div>
                 </div>
             </div>
+            {{end}}
         </div>
-    </div>
-    <div class="row">
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-memory"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content">
-                    <div id="memory" style="height: 300px"></div>
-                </div>
-            </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-connections_established"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content">
-                    <div id="connections" style="height: 300px"></div>
-                </div>
-            </div>
-        </div>
-    </div>
+    </section>
 
-    <div class="row">
-        <div class="col-lg-12">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-bandwidth"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content">
-                    <div id="bandwidth" style="height: 300px"></div>
-                </div>
-            </div>
-        </div>
-    </div>
-{{end}}
-
-    <div class="row">
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-trafficstatistics"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content">
-                    <div id="flow" style="height: 400px;"></div>
-                </div>
-            </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="ibox float-e-margins">
-                <div class="ibox-title">
-                    <h5 langtag="word-type"></h5>
-                    <div class="ibox-tools">
-                        <a class="collapse-link">
-                            <i class="fa fa-chevron-up"></i>
-                        </a>
-                        <a class="close-link">
-                            <i class="fa fa-times"></i>
-                        </a>
-                    </div>
-                </div>
-                <div class="ibox-content">
-                    <div id="counts" style="height:400px;"></div>
-                </div>
-            </div>
-        </div>
-
-
-    </div>
-</div>
-
-<script>
-    $("#overview_cpu").text("{{.data.cpu}}%")
-    $("#overview_cpu_bar").width("{{.data.cpu}}%")
-    $("#overview_memory").text("{{.data.virtual_mem}}%")
-    $("#overview_memory_bar").width("{{.data.virtual_mem}}%")
-    $.each( JSON.parse({{.data.load}}), function(i, value) { $("#overview_load").append('&emsp;' + value) });
-    $("#overview_tcp").text("{{.data.tcp}}")
-    $("#overview_udp").text("{{.data.udp}}")
-    $("#overview_send").text(changeunit({{.data.io_send}}) + "/s")
-    $("#overview_recv").text(changeunit({{.data.io_recv}}) + "/s")
-
-	chartdatas['load'] = {
-		tooltip: {
-			trigger: 'axis',
-			formatter: function (params) {
-				var str = params[0].axisValue + '<br/>';
-				for (i in params){
-					str += '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:' + params[i].color + ';"></span>' + params[i].seriesName +': '+ params[i].data +'</br>';
-					}
-				return str;
-			}
-		},
-		grid: {
-			left: '3%',
-			right: '3%',
-			top: '5%',
-			bottom: '3%',
-			containLabel: true
-		},
-		xAxis: {
-			type: 'category',
-			boundaryGap: false,
-			data: ['{{.data.sys1.time}}', '{{.data.sys2.time}}', '{{.data.sys3.time}}', '{{.data.sys4.time}}', '{{.data.sys5.time}}', '{{.data.sys6.time}}', '{{.data.sys7.time}}', '{{.data.sys8.time}}', '{{.data.sys9.time}}', '{{.data.sys10.time}}']
-		},
-		yAxis: {
-			type: 'value'
-		},
-		series: [
-			{
-				name: '',
-				type: 'line',
-				stack: 'load1',
-				smooth: true,
-				data: [{{.data.sys1.load1}}, {{.data.sys2.load1}}, {{.data.sys3.load1}}, {{.data.sys4.load1}}, {{.data.sys5.load1}}, {{.data.sys6.load1}}, {{.data.sys7.load1}}, {{.data.sys8.load1}}, {{.data.sys9.load1}}, {{.data.sys10.load1}}]
-			},
-			{
-				name: '',
-				type: 'line',
-				stack: 'load5',
-				smooth: true,
-				data: [{{.data.sys1.load5}}, {{.data.sys2.load5}}, {{.data.sys3.load5}}, {{.data.sys4.load5}}, {{.data.sys5.load5}}, {{.data.sys6.load5}}, {{.data.sys7.load5}}, {{.data.sys8.load5}}, {{.data.sys9.load5}}, {{.data.sys10.load5}}]
-			},
-			{
-				name: '',
-				type: 'line',
-				stack: 'load15',
-				smooth: true,
-				data: [{{.data.sys1.load15}}, {{.data.sys2.load15}}, {{.data.sys3.load15}}, {{.data.sys4.load15}}, {{.data.sys5.load15}}, {{.data.sys6.load15}}, {{.data.sys7.load15}}, {{.data.sys8.load15}}, {{.data.sys9.load15}}, {{.data.sys10.load15}}]
-			}
-		]
-	};
-
-	chartdatas['cpu'] = {
-		tooltip: {
-			trigger: 'axis',
-			formatter: function (params) {
-				var str = params[0].axisValue + '<br/>';
-				for (i in params){
-					str += '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:' + params[i].color + ';"></span>' + params[i].seriesName +': '+ params[i].data +'%</br>';
-				}
-				return str;
-			}
-		},
-		grid: {
-			left: '3%',
-			right: '3%',
-			top: '5%',
-			bottom: '3%',
-			containLabel: true
-		},
-		xAxis: {
-			type: 'category',
-			boundaryGap: false,
-			data: ['{{.data.sys1.time}}', '{{.data.sys2.time}}', '{{.data.sys3.time}}', '{{.data.sys4.time}}', '{{.data.sys5.time}}', '{{.data.sys6.time}}', '{{.data.sys7.time}}', '{{.data.sys8.time}}', '{{.data.sys9.time}}', '{{.data.sys10.time}}']
-		},
-		yAxis: {
-			type: 'value',
-			axisLabel: {
-				show: true,
-				interval: 'auto',
-				formatter: '{value} %'
-			}
-		},
-		series: [
-			{
-				name: '',
-				type: 'line',
-				stack: 'cpu',
-				smooth: true,
-				data: [{{.data.sys1.cpu}}, {{.data.sys2.cpu}}, {{.data.sys3.cpu}}, {{.data.sys4.cpu}}, {{.data.sys5.cpu}}, {{.data.sys6.cpu}}, {{.data.sys7.cpu}}, {{.data.sys8.cpu}}, {{.data.sys9.cpu}}, {{.data.sys10.cpu}}]
-			}
-		]
-	};
-
-	chartdatas['memory'] = {
-		tooltip: {
-			trigger: 'axis',
-			formatter: function (params) {
-				var str = params[0].axisValue + '<br/>';
-				for (i in params){
-					str += '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:' + params[i].color + ';"></span>' + params[i].seriesName +': '+ params[i].data +'MB</br>';
-				}
-				return str;
-			}
-		},
-		grid: {
-			left: '3%',
-			right: '3%',
-			top: '5%',
-			bottom: '3%',
-			containLabel: true
-		},
-		xAxis: {
-			type: 'category',
-			boundaryGap: false,
-			data: ['{{.data.sys1.time}}', '{{.data.sys2.time}}', '{{.data.sys3.time}}', '{{.data.sys4.time}}', '{{.data.sys5.time}}', '{{.data.sys6.time}}', '{{.data.sys7.time}}', '{{.data.sys8.time}}', '{{.data.sys9.time}}', '{{.data.sys10.time}}']
-			},
-		yAxis: {
-			type: 'value',
-			axisLabel: {
-				show: true,
-				interval: 'auto',
-				formatter: '{value} MB'
-			}
-		},
-		series: [
-			{
-				name: '',
-				type: 'line',
-				stack: 'virtual_mem',
-				smooth: true,
-				data: [{{.data.sys1.virtual_mem}}, {{.data.sys2.virtual_mem}}, {{.data.sys3.virtual_mem}}, {{.data.sys4.virtual_mem}}, {{.data.sys5.virtual_mem}}, {{.data.sys6.virtual_mem}}, {{.data.sys7.virtual_mem}}, {{.data.sys8.virtual_mem}}, {{.data.sys9.virtual_mem}}, {{.data.sys10.virtual_mem}}]
-			},
-			{
-				name: '',
-				type: 'line',
-				stack: 'swap_mem',
-				smooth: true,
-				data: [{{.data.sys1.swap_mem}}, {{.data.sys2.swap_mem}}, {{.data.sys3.swap_mem}}, {{.data.sys4.swap_mem}}, {{.data.sys5.swap_mem}}, {{.data.sys6.swap_mem}}, {{.data.sys7.swap_mem}}, {{.data.sys8.swap_mem}}, {{.data.sys9.swap_mem}}, {{.data.sys10.swap_mem}}]
-			}
-		]
-	};
-
-	chartdatas['connections'] = {
-		tooltip: {
-			trigger: 'axis'
-		},
-		grid: {
-			left: '3%',
-			right: '3%',
-			top: '5%',
-			bottom: '3%',
-			containLabel: true
-		},
-		xAxis: {
-			type: 'category',
-			boundaryGap: false,
-			data: ['{{.data.sys1.time}}', '{{.data.sys2.time}}', '{{.data.sys3.time}}', '{{.data.sys4.time}}', '{{.data.sys5.time}}', '{{.data.sys6.time}}', '{{.data.sys7.time}}', '{{.data.sys8.time}}', '{{.data.sys9.time}}', '{{.data.sys10.time}}']
-		},
-		yAxis: {
-			type: 'value'
-		},
-		series: [
-			{
-				name: '',
-				type: 'line',
-				stack: 'tcp',
-				smooth: true,
-				data: [{{.data.sys1.tcp}}, {{.data.sys2.tcp}}, {{.data.sys3.tcp}}, {{.data.sys4.tcp}}, {{.data.sys5.tcp}}, {{.data.sys6.tcp}}, {{.data.sys7.tcp}}, {{.data.sys8.tcp}}, {{.data.sys9.tcp}}, {{.data.sys10.tcp}}]
-			},
-			{
-				name: '',
-				type: 'line',
-				stack: 'udp',
-				smooth: true,
-				data: [{{.data.sys1.udp}}, {{.data.sys2.udp}}, {{.data.sys3.udp}}, {{.data.sys4.udp}}, {{.data.sys5.udp}}, {{.data.sys6.udp}}, {{.data.sys7.udp}}, {{.data.sys8.udp}}, {{.data.sys9.udp}}, {{.data.sys10.udp}}]
-			}
-		]
-	};
-
-	chartdatas['bandwidth'] = {
-		tooltip: {
-			trigger: 'axis',
-			formatter: function (params) {
-				var str = params[0].axisValue + '<br/>';
-				for (i in params){
-					str += '<span style="display:inline-block;margin-right:5px;border-radius:10px;width:10px;height:10px;background-color:' + params[i].color + ';"></span>' + params[i].seriesName +': '+ changeunit(params[i].data) +'/s</br>';
-				}
-				return str;
-			}
-		},
-		grid: {
-		left: '3%',
-		right: '3%',
-		top: '5%',
-		bottom: '3%',
-		containLabel: true
-		},
-		xAxis: {
-			type: 'category',
-			boundaryGap: false,
-			data: ['{{.data.sys1.time}}', '{{.data.sys2.time}}', '{{.data.sys3.time}}', '{{.data.sys4.time}}', '{{.data.sys5.time}}', '{{.data.sys6.time}}', '{{.data.sys7.time}}', '{{.data.sys8.time}}', '{{.data.sys9.time}}', '{{.data.sys10.time}}']
-		},
-		yAxis: {
-			type: 'value',
-			axisLabel: {
-				show: true,
-				interval: 'auto',
-				formatter: function (params){
-					return changeunit (params);
-				}
-			}
-		},
-		series: [
-			{
-				name: '',
-				type: 'line',
-				stack: 'in',
-				smooth: true,
-				data: [{{.data.sys1.io_recv}}, {{.data.sys2.io_recv}}, {{.data.sys3.io_recv}}, {{.data.sys4.io_recv}}, {{.data.sys5.io_recv}}, {{.data.sys6.io_recv}}, {{.data.sys7.io_recv}}, {{.data.sys8.io_recv}}, {{.data.sys9.io_recv}}, {{.data.sys10.io_recv}}]
-			},
-			{
-				name: '',
-				type: 'line',
-				stack: 'out',
-				smooth: true,
-				data: [{{.data.sys1.io_send}}, {{.data.sys2.io_send}}, {{.data.sys3.io_send}}, {{.data.sys4.io_send}}, {{.data.sys5.io_send}}, {{.data.sys6.io_send}}, {{.data.sys7.io_send}}, {{.data.sys8.io_send}}, {{.data.sys9.io_send}}, {{.data.sys10.io_send}}]
-			}
-		]
-	};
-
-	chartdatas['flow'] = {
-		tooltip: {
-			trigger: 'item',
-			formatter: function (p) {
-				return p.seriesName + '<br>' + p.name + ':' + changeunit(p.data.value);
-			}
-		},
-		legend: {
-			orient: 'vertical',
-			left: 'left',
-			data: ['', '']
-		},
-		series: [
-			{
-				name: '',
-				type: 'pie',
-				radius: '55%',
-				center: ['50%', '60%'],
-				data: [
-					{
-						name: '',
-						value:{{.data.inletFlowCount}}
-					},
-					{
-						name: '',
-						value:{{.data.exportFlowCount}}
-					}
-				],
-				itemStyle: {
-					emphasis: {
-						shadowBlur: 10,
-						shadowOffsetX: 0,
-						shadowColor: 'rgba(0, 0, 0, 0.5)'
-					}
-				}
-			}
-		]
-	};
-
-	chartdatas['counts'] = {
-		tooltip: {
-			trigger: 'item',
-			formatter: '{a} <br/>{b} : {c} ({d}%)'
-		},
-		legend: {
-			orient: 'vertical',
-			left: 'left',
-			data: ['', '', '', '', '', '', '']
-		},
-		series: [
-			{
-				name: '',
-				type: 'pie',
-				radius: '55%',
-				center: ['50%', '60%'],
-				data: [
-					{
-						name: '',
-						value:{{.data.hostCount}}
-					},
-					{
-						name: '',
-						value:{{.data.tcpC}}
-					},
-					{
-						name: '',
-						value:{{.data.udpCount}}
-					},
-					{
-						name: '',
-						value:{{.data.httpProxyCount}}
-					},
-					{
-						name: '',
-						value:{{.data.socks5Count}}
-					},
-					{
-						name: '',
-						value:{{.data.secretCount}}
-					},
-					{
-						name: '',
-						value:{{.data.p2pCount}}
-					}
-				],
-				itemStyle: {
-					emphasis: {
-						shadowBlur: 10,
-						shadowOffsetX: 0,
-						shadowColor: 'rgba(0, 0, 0, 0.5)'
-					}
-				}
-			}
-		]
-	};
-
-    window.addEventListener('resize', () => {
-        for(var key in charts){
-            charts[key].resize();
-        }
-    });
-
-    // 异步检查服务端 / NPC 更新，避免阻塞首页渲染
-    var npcUpdateLatest = "";
-    var npcUpdatePolling = false;
-
-    function npcEscape(s) {
-        return $('<div/>').text(s == null ? '' : String(s)).html();
-    }
-
-    function npcStageLabel(stage) {
-        var labels = {
-            sending: '下发中', sent: '已下发', accepted: '已接收', downloading: '下载中',
-            installing: '安装中', success: '更新成功', skipped: '已是最新', error: '失败',
-            running: '执行中', partial: '部分成功', failed: '失败'
+    <script>
+        window.NPS_DASHBOARD_BOOT = {
+            baseUrl: "{{.web_base_url}}",
+            version: "{{.data.version}}",
+            systemInfoDisplay: {{.system_info_display}},
+            current: {
+                cpu: {{.data.cpu}},
+                mem: {{.data.virtual_mem}},
+                swap: {{.data.swap_mem}},
+                load1: {{.data.load1}},
+                load5: {{.data.load5}},
+                load15: {{.data.load15}},
+                tcp: {{.data.tcp}},
+                udp: {{.data.udp}},
+                io_send: {{.data.io_send}},
+                io_recv: {{.data.io_recv}}
+            },
+            flow: { inlet: {{.data.inletFlowCount}}, export: {{.data.exportFlowCount}} },
+            counts: [
+                { name: "站点 / 域名", value: {{.data.hostCount}} },
+                { name: "TCP", value: {{.data.tcpC}} },
+                { name: "UDP", value: {{.data.udpCount}} },
+                { name: "HTTP 代理", value: {{.data.httpProxyCount}} },
+                { name: "SOCKS5", value: {{.data.socks5Count}} },
+                { name: "私密隧道", value: {{.data.secretCount}} },
+                { name: "P2P", value: {{.data.p2pCount}} }
+            ]
         };
-        return labels[stage] || stage || '';
-    }
-
-    function updateNpcPanel(res) {
-        if (!res || res.status != 1) { return; }
-        npcUpdateLatest = res.latest_version || "";
-        var clients = res.clients || [];
-        var tasks = res.tasks || [];
-        var $summary = $("#npc_update_summary");
-        if (!$summary.length) { return; }
-        var text = "最新: " + (res.latest_version || "未知") + " &nbsp;|&nbsp; 在线 NPC: " + clients.length;
-        if (res.update_error) text += " &nbsp;|&nbsp; <span class='text-danger'>检测失败: " + npcEscape(res.update_error) + "</span>";
-        else if (res.latest_version && res.has_update) text += " &nbsp;|&nbsp; <span class='text-warning'>服务端有新版本</span>";
-        $summary.html(text);
-        var $clients = $("#npc_update_clients").empty();
-        var running = tasks.length && tasks[0].status === "running";
-        $("#npc_update_all").prop("disabled", running || !npcUpdateLatest || clients.length === 0);
-        if (!clients.length) {
-            $clients.html("<span class='text-muted'>当前没有在线 NPC 客户端</span>");
-        } else {
-            $.each(clients, function (_, c) {
-                var badge = c.outdated ? "<span class='label label-warning'>可更新</span>" : "<span class='label label-success'>最新/较新</span>";
-                var row = "<div style='padding:2px 0;'>#" + c.client_id + " " + npcEscape(c.client_name || '') +
-                    " &nbsp;版本 <code>" + npcEscape(c.version || '未知') + "</code> " + badge +
-                    " <button type='button' class='btn btn-xs btn-outline btn-primary' onclick='npcPushUpdate(" + c.client_id + ")'" +
-                    (running || !npcUpdateLatest ? " disabled" : "") + ">更新此客户端</button></div>";
-                $clients.append(row);
-            });
-        }
-        var $task = $("#npc_update_task").empty();
-        if (tasks.length) {
-            var t = tasks[0];
-            var html = "<div><strong>最近任务</strong> " + npcEscape(t.id) + " → <code>" + npcEscape(t.target_version) + "</code> " +
-                "<span class='label " + (t.status === 'success' ? 'label-success' : (t.status === 'running' ? 'label-info' : 'label-danger')) + "'>" + npcEscape(npcStageLabel(t.status)) + "</span></div>";
-            $.each(t.clients || [], function (_, c) {
-                html += "<div style='padding-left:8px;'>&nbsp;&nbsp;#" + c.client_id + " " + npcEscape(c.client_name || '') + " &nbsp;[" + npcEscape(c.version || '') + "] → " + npcEscape(npcStageLabel(c.status)) + (c.message ? "：" + npcEscape(c.message) : "") + "</div>";
-            });
-            $task.html(html);
-        }
-    }
-
-    function npcUpdateCheck(force) {
-        $("#update_check_result").show();
-        $.ajax({
-            url: "{{.web_base_url}}/index/checkupdate",
-            type: "GET",
-            data: force ? { refresh: 1 } : {},
-            dataType: "json",
-            cache: false,
-            success: function (res) {
-                $("#update_latest, #update_available, #update_failed").hide();
-                if (res.status == 1 && res.has_update) {
-                    $("#update_latest_version").text(res.latest_version);
-                    if (res.release_url) { $("#update_available").attr("href", res.release_url); }
-                    $("#update_available").show();
-                } else if (res.status == 1) {
-                    $("#update_latest").show();
-                } else {
-                    $("#update_failed").attr("title", res.msg || "").show();
-                }
-            },
-            error: function () {
-                $("#update_failed").show();
-            }
-        });
-        if ($("#npc_update_summary").length) {
-            $.ajax({
-                url: "{{.web_base_url}}/index/npcupdatestatus",
-                type: "GET",
-                dataType: "json",
-                cache: false,
-                success: updateNpcPanel,
-                error: function () { $("#npc_update_summary").text("获取 NPC 更新状态失败"); }
-            });
-        }
-    }
-
-    function npcPushUpdate(clientId) {
-        if (!npcUpdateLatest) { alert("尚未检测到可用版本，请先点击检测更新"); return; }
-        var who = clientId ? ("客户端 #" + clientId) : "全部在线 NPC 客户端";
-        if (!confirm("确定向 " + who + " 下发更新到 " + npcUpdateLatest + " 吗？更新过程中对应隧道会短暂断开。")) { return; }
-        $.ajax({
-            url: "{{.web_base_url}}/index/npcupdate",
-            type: "POST",
-            data: { client_id: clientId || 0, version: npcUpdateLatest },
-            dataType: "json",
-            success: function (res) {
-                if (res.status != 1) { alert(res.msg || "下发失败"); }
-                setTimeout(function () { npcUpdateCheck(false); }, 300);
-            },
-            error: function () { alert("下发更新请求失败"); }
-        });
-    }
-
-    npcUpdateCheck(false);
-    setInterval(function () {
-        if (document.hidden || !$("#npc_update_summary").length) { return; }
-        $.ajax({
-            url: "{{.web_base_url}}/index/npcupdatestatus",
-            type: "GET", dataType: "json", cache: false,
-            success: updateNpcPanel
-        });
-    }, 3000);
-</script>
+    </script>
+    <script src="{{.web_base_url}}/static/js/nps-dashboard.js?v={{.version}}"></script>
+</div>

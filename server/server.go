@@ -496,7 +496,14 @@ func GetDashboardData() map[string]interface{} {
 	}
 	loads, _ := load.Avg()
 	data["load"] = loads.String()
-	data["cpu"] = math.Round(cpuAll / float64(len(cpuPercet)))
+	data["load1"] = loads.Load1
+	data["load5"] = loads.Load5
+	data["load15"] = loads.Load15
+	if len(cpuPercet) > 0 {
+		data["cpu"] = math.Round(cpuAll / float64(len(cpuPercet)))
+	} else {
+		data["cpu"] = 0
+	}
 	swap, _ := mem.SwapMemory()
 	data["swap_mem"] = math.Round(swap.UsedPercent)
 	vir, _ := mem.VirtualMemory()
@@ -505,7 +512,12 @@ func GetDashboardData() map[string]interface{} {
 	if cached, ok := tool.IORateCache.Load().(map[string]uint64); ok {
 		data["io_send"] = cached["io_send"]
 		data["io_recv"] = cached["io_recv"]
+	} else {
+		data["io_send"] = uint64(0)
+		data["io_recv"] = uint64(0)
 	}
+	data["tcp"] = uint64(0)
+	data["udp"] = uint64(0)
 	conn, _ := net.ProtoCounters(nil)
 	for _, v := range conn {
 		data[v.Protocol] = v.Stats["CurrEstab"]

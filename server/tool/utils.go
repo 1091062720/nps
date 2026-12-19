@@ -23,6 +23,7 @@ var (
 
 func StartSystemInfo() {
 	ServerStatus = make([]map[string]interface{}, 0, 1500)
+	initMetricsHistory()
 	go getSeverStatus()
 }
 
@@ -111,15 +112,24 @@ func getSeverStatus() {
 		vir, _ := mem.VirtualMemory()
 		m["virtual_mem"] = math.Round(vir.UsedPercent)
 		conn, _ := net.ProtoCounters(nil)
+		var ioOut, ioIn uint64
 		if cached, ok := IORateCache.Load().(map[string]uint64); ok {
 			m["io_send"] = cached["io_send"]
 			m["io_recv"] = cached["io_recv"]
+			ioOut, ioIn = cached["io_send"], cached["io_recv"]
 		}
 		t := time.Now()
 		m["time"] = formatStatusTime(t)
 
+		var tcpNow, udpNow uint64
 		for _, v := range conn {
 			m[v.Protocol] = v.Stats["CurrEstab"]
+			switch v.Protocol {
+			case "tcp":
+				tcpNow = v.Stats["CurrEstab"]
+			case "udp":
+				udpNow = v.Stats["CurrEstab"]
+			}
 		}
 		if len(ServerStatus) >= 1440 {
 			ServerStatusMu.Lock()
@@ -129,7 +139,29 @@ func getSeverStatus() {
 		ServerStatusMu.Lock()
 		ServerStatus = append(ServerStatus, m)
 		ServerStatusMu.Unlock()
+
+		inFlow, outFlow := currentFlowTotals()
+		recordMetricSample(MetricSample{
+			T: t.Unix(), CPU: m["cpu"].(float64), Mem: m["virtual_mem"].(float64),
+			Swap: m["swap_mem"].(float64), Load1: loads.Load1, Load5: loads.Load5, Load15: loads.Load15,
+			TCP: tcpNow, UDP: udpNow, IOSend: ioOut, IORecv: ioIn, InletFlow: inFlow, ExportFlow: outFlow,
+		})
 	}
+}
+
+func currentFlowTotals() (inlet, export int64) {
+	file.GetDb().JsonDb.Clients.Range(func(key, value interface{}) bool {
+		c, ok := value.(*file.Client)
+		if !ok || c == nil || c.Flow == nil {
+			return true
+		}
+		c.Flow.RLock()
+		inlet += c.Flow.InletFlow
+		export += c.Flow.ExportFlow
+		c.Flow.RUnlock()
+		return true
+	})
+	return
 }
 
 // formatStatusTime formats the chart x-axis time with two-digit fields in the
