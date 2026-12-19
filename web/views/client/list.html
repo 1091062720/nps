@@ -124,6 +124,17 @@
                 visible: true//false表示不显示
             },
             {
+                field: 'NowConn',//当前活跃连接数
+                title: '连接数',
+                align: 'center',
+                halign: 'center',
+                sortable: true,
+                visible: true,
+                formatter: function (value, row, index) {
+                    return row.NowConn;
+                }
+            },
+            {
                 field: 'VerifyKey',//域值
                 title: '<span langtag="word-verifykey"></span>',//标题
                 halign: 'center',

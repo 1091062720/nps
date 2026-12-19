@@ -3,6 +3,7 @@ package file
 import (
 	"sort"
 	"strings"
+	"sync/atomic"
 )
 
 func lessBool(a, b bool, asc bool) bool {
@@ -67,6 +68,8 @@ func SortClients(list []*Client, sortField, order string) {
 			return lessInt64(flowExport(a), flowExport(b), asc)
 		case "NowRate":
 			return lessInt64(nowRate(a), nowRate(b), asc)
+		case "NowConn":
+			return lessInt(nowConnCount(a), nowConnCount(b), asc)
 		case "Status":
 			return lessBool(a.Status, b.Status, asc)
 		case "IsConnect":
@@ -75,6 +78,13 @@ func SortClients(list []*Client, sortField, order string) {
 			return lessInt(a.Id, b.Id, true)
 		}
 	})
+}
+
+func nowConnCount(c *Client) int {
+	if c == nil {
+		return 0
+	}
+	return int(atomic.LoadInt32(&c.NowConn))
 }
 
 func flowInlet(c *Client) int64 {
