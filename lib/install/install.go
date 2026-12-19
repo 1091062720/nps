@@ -220,32 +220,40 @@ func UpdateNps() (updated bool, err error) {
 }
 
 func fetchLatestVersion() (string, error) {
-	req, err := http.NewRequest(http.MethodGet, releaseAPIURL(), nil)
+	rl, err := fetchReleaseByURL(releaseAPIURL())
 	if err != nil {
 		return "", err
+	}
+	return rl.TagName, nil
+}
+
+func fetchReleaseByURL(url string) (*release, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "nps-updater")
 	resp, err := metadataClient.Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 	b, err := ioutil.ReadAll(resp.Body)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	rl := new(release)
 	if err := json.Unmarshal(b, rl); err != nil {
-		return "", err
+		return nil, err
 	}
 	if rl.TagName == "" {
-		return "", errors.New("无法解析最新版本号")
+		return nil, errors.New("无法解析最新版本号")
 	}
-	return rl.TagName, nil
+	return rl, nil
 }
 
 // compareVersion 按版本号逐段比较，返回 -1、0、1
@@ -387,6 +395,12 @@ type release struct {
 	PublishedAt string `json:"published_at"`
 	Draft       bool   `json:"draft"`
 	Prerelease  bool   `json:"prerelease"`
+	Assets      []struct {
+		ID                 int64  `json:"id"`
+		Name               string `json:"name"`
+		URL                string `json:"url"`
+		BrowserDownloadURL string `json:"browser_download_url"`
+	} `json:"assets"`
 }
 
 func downloadLatest(bin string) (string, error) {
@@ -414,12 +428,27 @@ func downloadVersionAndUnpack(bin, unpackPath, ver string) (string, error) {
 	fmt.Println("the latest version is", ver)
 	filename := runtime.GOOS + "_" + runtime.GOARCH + "_" + bin + ".tar.gz"
 	downloadUrl := releaseDownloadURL(ver, filename)
+	useAssetAPI := false
+	// The API asset endpoint redirects to GitHub's object storage. It is much
+	// faster and more reliable from some networks than github.com/releases/download.
+	if rl, err := fetchReleaseByURL("https://api.github.com/repos/" + UpdateRepo() + "/releases/tags/" + ver); err == nil {
+		for _, a := range rl.Assets {
+			if a.Name == filename && a.URL != "" {
+				downloadUrl = a.URL
+				useAssetAPI = true
+				break
+			}
+		}
+	}
 	fmt.Println("download package from ", downloadUrl)
 	req, err := http.NewRequest(http.MethodGet, downloadUrl, nil)
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("User-Agent", "nps-updater")
+	if useAssetAPI {
+		req.Header.Set("Accept", "application/octet-stream")
+	}
 	resp, err := releaseDownloadClient.Do(req)
 	if err != nil {
 		return "", err
