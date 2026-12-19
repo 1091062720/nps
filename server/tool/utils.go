@@ -121,7 +121,7 @@ func getSeverStatus() {
 		t := time.Now()
 		m["time"] = formatStatusTime(t)
 
-		var tcpNow, udpNow uint64
+		var tcpNow, udpNow int64
 		for _, v := range conn {
 			m[v.Protocol] = v.Stats["CurrEstab"]
 			switch v.Protocol {
@@ -144,9 +144,16 @@ func getSeverStatus() {
 		recordMetricSample(MetricSample{
 			T: t.Unix(), CPU: m["cpu"].(float64), Mem: m["virtual_mem"].(float64),
 			Swap: m["swap_mem"].(float64), Load1: loads.Load1, Load5: loads.Load5, Load15: loads.Load15,
-			TCP: tcpNow, UDP: udpNow, IOSend: ioOut, IORecv: ioIn, InletFlow: inFlow, ExportFlow: outFlow,
+			TCP: uint64(maxInt64(tcpNow, 0)), UDP: uint64(maxInt64(udpNow, 0)), IOSend: ioOut, IORecv: ioIn, InletFlow: inFlow, ExportFlow: outFlow,
 		})
 	}
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func currentFlowTotals() (inlet, export int64) {

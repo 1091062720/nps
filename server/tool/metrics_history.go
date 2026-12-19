@@ -315,16 +315,15 @@ func queryMetrics(samples []MetricSample, rangeKey string, loc *time.Location, n
 	sum.IOSendMax = roundTo(sum.IOSendMax, 1)
 	sum.IORecvAvg = roundTo(inSum/n, 1)
 	sum.IORecvMax = roundTo(sum.IORecvMax, 1)
-	first, last := filtered[0], filtered[len(filtered)-1]
-	if last.InletFlow >= first.InletFlow {
-		sum.TrafficIn = last.InletFlow - first.InletFlow
-	} else {
-		sum.TrafficIn = last.InletFlow
-	}
-	if last.ExportFlow >= first.ExportFlow {
-		sum.TrafficOut = last.ExportFlow - first.ExportFlow
-	} else {
-		sum.TrafficOut = last.ExportFlow
+	// Sum positive counter increments. This survives counter resets/restarts
+	// (where the next sample may be smaller) without producing negative traffic.
+	for i := 1; i < len(filtered); i++ {
+		if d := filtered[i].InletFlow - filtered[i-1].InletFlow; d > 0 {
+			sum.TrafficIn += d
+		}
+		if d := filtered[i].ExportFlow - filtered[i-1].ExportFlow; d > 0 {
+			sum.TrafficOut += d
+		}
 	}
 	resp.Summary = sum
 
