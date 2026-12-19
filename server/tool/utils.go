@@ -3,7 +3,6 @@ package tool
 import (
 	"math"
 	"math/rand"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -117,7 +116,7 @@ func getSeverStatus() {
 			m["io_recv"] = cached["io_recv"]
 		}
 		t := time.Now()
-		m["time"] = strconv.Itoa(t.Hour()) + ":" + strconv.Itoa(t.Minute()) + ":" + strconv.Itoa(t.Second())
+		m["time"] = formatStatusTime(t)
 
 		for _, v := range conn {
 			m[v.Protocol] = v.Stats["CurrEstab"]
@@ -131,6 +130,12 @@ func getSeverStatus() {
 		ServerStatus = append(ServerStatus, m)
 		ServerStatusMu.Unlock()
 	}
+}
+
+// formatStatusTime formats the chart x-axis time with two-digit fields in the
+// process local timezone (Asia/Shanghai for the container images).
+func formatStatusTime(t time.Time) string {
+	return t.Format("15:04:05")
 }
 
 // StartIORateCollector 启动后台 IO 速率采集，每 2s 刷新一次 IORateCache

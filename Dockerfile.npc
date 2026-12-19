@@ -8,6 +8,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -ldflags="-w -s -extldflags=-static -X ehang.io/nps/lib/version.VERSION=${VERSION}" ./cmd/npc/npc.go
 
 FROM scratch
+ENV TZ=Asia/Shanghai
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /go/src/ehang.io/nps/npc /
 VOLUME /conf
