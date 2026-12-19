@@ -101,6 +101,7 @@ body.nps-ui {
 .nps-ui .nps-dashboard.wrapper-content {
     padding: 24px 28px 46px;
     max-width: 1720px;
+    width: 100%;
     margin: 0 auto;
 }
 .nps-dashboard,
