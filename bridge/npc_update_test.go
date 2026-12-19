@@ -77,3 +77,33 @@ func TestStartNPCUpdateRequiresOnlineClient(t *testing.T) {
 		t.Fatal("expected error with no connected clients")
 	}
 }
+
+func TestMarkNPCUpdateReconnected(t *testing.T) {
+	b := &Bridge{disconnectTime: 60}
+	b.updateTasks = map[string]*NPCUpdateTask{
+		"t1": {
+			ID: "t1", TargetVersion: "custom-v0.26.41.3", Status: "running",
+			Clients: []*NPCUpdateClientState{{ClientID: 9, Status: "installing"}},
+		},
+	}
+	b.updateOrder = []string{"t1"}
+
+	// Reconnecting with the old version must not be reported as success.
+	b.MarkNPCUpdateReconnected(9, "0.26.41.2")
+	task := b.GetNPCUpdateTask("t1")
+	if task.Status != "failed" || task.Clients[0].Status != "error" || task.Clients[0].Version != "0.26.41.2" {
+		t.Fatalf("mismatched reconnect not detected: %+v %+v", task, task.Clients[0])
+	}
+
+	b.updateMu.Lock()
+	task = b.updateTasks["t1"]
+	task.Status = "running"
+	task.FinishedAt = ""
+	task.Clients[0].Status = "installing"
+	b.updateMu.Unlock()
+	b.MarkNPCUpdateReconnected(9, "0.26.41.3")
+	task = b.GetNPCUpdateTask("t1")
+	if task.Status != "success" || task.Clients[0].Status != "success" || task.Clients[0].Version != "0.26.41.3" {
+		t.Fatalf("matching reconnect not finalized: %+v %+v", task, task.Clients[0])
+	}
+}

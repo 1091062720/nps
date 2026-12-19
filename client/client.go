@@ -247,15 +247,19 @@ func (s *TRPClient) handleNPCUpdate(sig *conn.Conn, cmd common.NPCUpdateCommand)
 		return
 	}
 	s.logInfo("npc update installed, restarting into new binary (task=%s target=%s)", cmd.TaskID, cmd.Version)
+	if runtime.GOOS == "windows" {
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: "success", Version: cmd.Version, Message: "新版本已安装，请手动重启客户端生效",
+		})
+		return
+	}
+	// Stay non-terminal until NPS sees the reconnected process report the target
+	// version. This catches a wrong/old binary having been executed.
 	s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
-		TaskID: cmd.TaskID, Stage: "success", Version: cmd.Version, Message: "新版本已安装，正在重启客户端",
+		TaskID: cmd.TaskID, Stage: "installing", Message: "新版本已安装，正在重启客户端",
 	})
 	time.Sleep(500 * time.Millisecond)
 	if err := install.RestartSelf(); err != nil {
-		if runtime.GOOS == "windows" {
-			s.logWarn("npc update installed; restart is required on Windows: %s", err.Error())
-			return
-		}
 		s.logError("npc update installed but self-restart failed: %s", err.Error())
 		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
 			TaskID: cmd.TaskID, Stage: "error", Message: "新版本已安装，但自动重启失败: " + err.Error(),

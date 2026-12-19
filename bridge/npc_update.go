@@ -301,6 +301,35 @@ func (s *Bridge) HandleNPCUpdateNotice(clientID int, n common.NPCUpdateNotice) {
 	s.setNPCUpdateClientState(n.TaskID, clientID, n.Stage, n.Message, version)
 }
 
+// MarkNPCUpdateReconnected finalizes an update once the NPC has restarted and
+// reconnected with the target version. If the reconnected version differs,
+// the task is marked failed instead of trusting the client's earlier notice.
+func (s *Bridge) MarkNPCUpdateReconnected(clientID int, connectedVersion string) {
+	s.updateMu.Lock()
+	defer s.updateMu.Unlock()
+	for _, id := range s.updateOrder {
+		task := s.updateTasks[id]
+		if task == nil {
+			continue
+		}
+		for _, c := range task.Clients {
+			if c.ClientID != clientID || c.Status != "installing" {
+				continue
+			}
+			if install.CompareVersion(task.TargetVersion, connectedVersion) == 0 {
+				c.Status = "success"
+				c.Version = connectedVersion
+				c.Message = "客户端已重启并以新版本上线"
+			} else {
+				c.Status = "error"
+				c.Version = connectedVersion
+				c.Message = fmt.Sprintf("客户端已重启，但版本仍为 %s（目标 %s）", connectedVersion, task.TargetVersion)
+			}
+			recomputeNPCUpdateTask(task)
+		}
+	}
+}
+
 // GetNPCUpdateTask returns a copy of one task, or nil.
 func (s *Bridge) GetNPCUpdateTask(taskID string) *NPCUpdateTask {
 	s.updateMu.Lock()
