@@ -18,7 +18,7 @@
     <link href="{{.web_base_url}}/static/css/bootstrap-table.min.css?v={{.version}}" rel="stylesheet">
     <link href="{{.web_base_url}}/static/css/style.css?v={{.version}}" rel="stylesheet">
     <link href="{{.web_base_url}}/static/css/flatpickr.min.css?v={{.version}}" rel="stylesheet">
-    {{if eq "index" .menu}}<link href="{{.web_base_url}}/static/css/nps-dashboard.css?v={{.version}}" rel="stylesheet">{{end}}
+    <link href="{{.web_base_url}}/static/css/nps-dashboard.css?v={{.version}}" rel="stylesheet">
 
     <!-- Latest compiled and minified JavaScript -->
     <script src="{{.web_base_url}}/static/js/jquery-3.4.1.min.js?v={{.version}}"></script>
@@ -39,7 +39,7 @@
 
 </head>
 
-<body class="pace-done fixed-nav fixed-nav-basic{{if eq "index" .menu}} nps-dashboard-page{{end}}">
+<body class="pace-done fixed-nav fixed-nav-basic nps-ui{{if eq "index" .menu}} nps-dashboard-page{{end}}">
 <div id="wrapper">
     <nav class="navbar-default navbar-static-side" role="navigation">
         <div class="sidebar-collapse">
