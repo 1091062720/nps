@@ -55,3 +55,12 @@ func CheckLatestVersion() (latest string, hasUpdate bool, err error) {
 	versionCheckAt = time.Now()
 	return latest, compareVersion(version.VERSION, latest) < 0, nil
 }
+
+// ResetVersionCache forces the next CheckLatestVersion call to query GitHub.
+func ResetVersionCache() {
+	versionCheckMu.Lock()
+	versionCheckAt = time.Time{}
+	versionCheckErr = nil
+	versionCheckLatest = ""
+	versionCheckMu.Unlock()
+}

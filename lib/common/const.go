@@ -23,7 +23,9 @@ const (
 	NEW_UDP_CONN      = "udpc" //p2p udp conn
 	// REPORT_LOCAL_IP: server requests client local/private IPs on WORK_MAIN.
 	// New clients reply with WriteLenContent; old clients ignore the flag (server times out).
-	REPORT_LOCAL_IP   = "rlip"
+	REPORT_LOCAL_IP = "rlip"
+	// NPC_UPDATE: server pushes a JSON NPCUpdateCommand over WORK_MAIN.
+	NPC_UPDATE = "nupd"
 	NEW_TASK          = "task"
 	NEW_CONF          = "conf"
 	NEW_HOST          = "host"

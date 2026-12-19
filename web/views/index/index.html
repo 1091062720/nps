@@ -151,7 +151,7 @@
                                 <div class="col-sm-6 text-right">
                                     <strong>{{.data.version}}</strong>
                                     <span id="update_check_result" style="display:none;">
-                                        <a id="update_available" class="label label-warning" style="display:none;margin-left:6px;" href="https://github.com/yisier/nps/releases/latest" target="_blank" rel="noopener noreferrer">
+                                        <a id="update_available" class="label label-warning" style="display:none;margin-left:6px;" href="https://github.com/1091062720/nps/releases/latest" target="_blank" rel="noopener noreferrer">
                                             <span langtag="word-newversionavailable"></span> <span id="update_latest_version"></span>
                                         </a>
                                         <span id="update_latest" class="label label-success" style="display:none;margin-left:6px;" langtag="word-alreadylatest"></span>
@@ -160,6 +160,26 @@
                                 </div>
                             </div>
                         </li>
+                        {{if eq true .isAdmin}}
+                        <li class="list-group-item">
+                            <div class="row">
+                                <div class="col-sm-5">
+                                    <strong>NPC 客户端更新</strong>
+                                </div>
+                                <div class="col-sm-7 text-right">
+                                    <button type="button" class="btn btn-xs btn-default" onclick="npcUpdateCheck(true)" title="重新检查 GitHub Release">
+                                        <i class="fa fa-refresh"></i> 检测更新
+                                    </button>
+                                    <button type="button" id="npc_update_all" class="btn btn-xs btn-warning" onclick="npcPushUpdate(0)" disabled>
+                                        <i class="fa fa-cloud-download"></i> 同步更新全部
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="npc_update_summary" class="small text-muted" style="margin-top:4px;">正在检测...</div>
+                            <div id="npc_update_clients" style="margin-top:4px;"></div>
+                            <div id="npc_update_task" class="small" style="margin-top:4px;"></div>
+                        </li>
+                        {{end}}
                     </ul>
                 </div>
             </div>
@@ -746,25 +766,121 @@
         }
     });
 
-    // 异步检查服务端是否有新版本，避免阻塞首页渲染
-    $.ajax({
-        url: "{{.web_base_url}}/index/checkupdate",
-        type: "GET",
-        dataType: "json",
-        success: function (res) {
-            $("#update_check_result").show();
-            if (res.status == 1 && res.has_update) {
-                $("#update_latest_version").text(res.latest_version);
-                $("#update_available").show();
-            } else if (res.status == 1) {
-                $("#update_latest").show();
-            } else {
-                $("#update_failed").attr("title", res.msg || "").show();
-            }
-        },
-        error: function () {
-            $("#update_check_result").show();
-            $("#update_failed").show();
+    // 异步检查服务端 / NPC 更新，避免阻塞首页渲染
+    var npcUpdateLatest = "";
+    var npcUpdatePolling = false;
+
+    function npcEscape(s) {
+        return $('<div/>').text(s == null ? '' : String(s)).html();
+    }
+
+    function npcStageLabel(stage) {
+        var labels = {
+            sending: '下发中', sent: '已下发', accepted: '已接收', downloading: '下载中',
+            installing: '安装中', success: '更新成功', skipped: '已是最新', error: '失败',
+            running: '执行中', partial: '部分成功', failed: '失败'
+        };
+        return labels[stage] || stage || '';
+    }
+
+    function updateNpcPanel(res) {
+        if (!res || res.status != 1) { return; }
+        npcUpdateLatest = res.latest_version || "";
+        var clients = res.clients || [];
+        var tasks = res.tasks || [];
+        var $summary = $("#npc_update_summary");
+        if (!$summary.length) { return; }
+        var text = "最新: " + (res.latest_version || "未知") + " &nbsp;|&nbsp; 在线 NPC: " + clients.length;
+        if (res.update_error) text += " &nbsp;|&nbsp; <span class='text-danger'>检测失败: " + npcEscape(res.update_error) + "</span>";
+        else if (res.latest_version && res.has_update) text += " &nbsp;|&nbsp; <span class='text-warning'>服务端有新版本</span>";
+        $summary.html(text);
+        var $clients = $("#npc_update_clients").empty();
+        var running = tasks.length && tasks[0].status === "running";
+        $("#npc_update_all").prop("disabled", running || !npcUpdateLatest || clients.length === 0);
+        if (!clients.length) {
+            $clients.html("<span class='text-muted'>当前没有在线 NPC 客户端</span>");
+        } else {
+            $.each(clients, function (_, c) {
+                var badge = c.outdated ? "<span class='label label-warning'>可更新</span>" : "<span class='label label-success'>最新/较新</span>";
+                var row = "<div style='padding:2px 0;'>#" + c.client_id + " " + npcEscape(c.client_name || '') +
+                    " &nbsp;版本 <code>" + npcEscape(c.version || '未知') + "</code> " + badge +
+                    " <button type='button' class='btn btn-xs btn-outline btn-primary' onclick='npcPushUpdate(" + c.client_id + ")'" +
+                    (running || !npcUpdateLatest ? " disabled" : "") + ">更新此客户端</button></div>";
+                $clients.append(row);
+            });
         }
-    });
+        var $task = $("#npc_update_task").empty();
+        if (tasks.length) {
+            var t = tasks[0];
+            var html = "<div><strong>最近任务</strong> " + npcEscape(t.id) + " → <code>" + npcEscape(t.target_version) + "</code> " +
+                "<span class='label " + (t.status === 'success' ? 'label-success' : (t.status === 'running' ? 'label-info' : 'label-danger')) + "'>" + npcEscape(npcStageLabel(t.status)) + "</span></div>";
+            $.each(t.clients || [], function (_, c) {
+                html += "<div style='padding-left:8px;'>&nbsp;&nbsp;#" + c.client_id + " " + npcEscape(c.client_name || '') + " &nbsp;[" + npcEscape(c.version || '') + "] → " + npcEscape(npcStageLabel(c.status)) + (c.message ? "：" + npcEscape(c.message) : "") + "</div>";
+            });
+            $task.html(html);
+        }
+    }
+
+    function npcUpdateCheck(force) {
+        $("#update_check_result").show();
+        $.ajax({
+            url: "{{.web_base_url}}/index/checkupdate",
+            type: "GET",
+            data: force ? { refresh: 1 } : {},
+            dataType: "json",
+            cache: false,
+            success: function (res) {
+                $("#update_latest, #update_available, #update_failed").hide();
+                if (res.status == 1 && res.has_update) {
+                    $("#update_latest_version").text(res.latest_version);
+                    if (res.release_url) { $("#update_available").attr("href", res.release_url); }
+                    $("#update_available").show();
+                } else if (res.status == 1) {
+                    $("#update_latest").show();
+                } else {
+                    $("#update_failed").attr("title", res.msg || "").show();
+                }
+            },
+            error: function () {
+                $("#update_failed").show();
+            }
+        });
+        if ($("#npc_update_summary").length) {
+            $.ajax({
+                url: "{{.web_base_url}}/index/npcupdatestatus",
+                type: "GET",
+                dataType: "json",
+                cache: false,
+                success: updateNpcPanel,
+                error: function () { $("#npc_update_summary").text("获取 NPC 更新状态失败"); }
+            });
+        }
+    }
+
+    function npcPushUpdate(clientId) {
+        if (!npcUpdateLatest) { alert("尚未检测到可用版本，请先点击检测更新"); return; }
+        var who = clientId ? ("客户端 #" + clientId) : "全部在线 NPC 客户端";
+        if (!confirm("确定向 " + who + " 下发更新到 " + npcUpdateLatest + " 吗？更新过程中对应隧道会短暂断开。")) { return; }
+        $.ajax({
+            url: "{{.web_base_url}}/index/npcupdate",
+            type: "POST",
+            data: { client_id: clientId || 0, version: npcUpdateLatest },
+            dataType: "json",
+            success: function (res) {
+                if (res.status != 1) { alert(res.msg || "下发失败"); }
+                setTimeout(function () { npcUpdateCheck(false); }, 300);
+            },
+            error: function () { alert("下发更新请求失败"); }
+        });
+    }
+
+    npcUpdateCheck(false);
+    setInterval(function () {
+        if (document.hidden || !$("#npc_update_summary").length) { return; }
+        $.ajax({
+            url: "{{.web_base_url}}/index/npcupdatestatus",
+            type: "GET", dataType: "json", cache: false,
+            success: updateNpcPanel
+        });
+    }, 3000);
 </script>

@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"strings"
+
 	"ehang.io/nps/lib/file"
 	"ehang.io/nps/lib/install"
 	"ehang.io/nps/lib/version"
@@ -27,11 +29,17 @@ func (s *IndexController) Help() {
 
 // CheckUpdate 检查是否有新版本，供 Web 首页异步展示
 func (s *IndexController) CheckUpdate() {
+	if s.GetString("refresh") == "1" && s.isAdminSession() {
+		install.ResetVersionCache()
+	}
 	latest, hasUpdate, err := install.CheckLatestVersion()
+	channel := install.UpdateChannel(latest)
 	if err != nil {
 		s.Data["json"] = map[string]interface{}{
 			"status": 0,
 			"msg":    "检查更新失败：" + err.Error(),
+			"repo":   channel["repo"],
+			"repo_url": channel["repo_url"],
 		}
 	} else {
 		s.Data["json"] = map[string]interface{}{
@@ -39,7 +47,78 @@ func (s *IndexController) CheckUpdate() {
 			"has_update":      hasUpdate,
 			"current_version": version.VERSION,
 			"latest_version":  latest,
+			"repo":            channel["repo"],
+			"repo_url":        channel["repo_url"],
+			"release_url":     channel["release_url"],
 		}
+	}
+	s.ServeJSON()
+	s.StopRun()
+}
+
+func (s *IndexController) isAdminSession() bool {
+	v, ok := s.GetSession("isAdmin").(bool)
+	return ok && v
+}
+
+// NPCUpdateStatus returns connected NPC versions and recent pushed-update tasks.
+// Only administrators may inspect or control NPC fleets.
+func (s *IndexController) NPCUpdateStatus() {
+	if !s.isAdminSession() {
+		s.AjaxErr("仅管理员可操作")
+		return
+	}
+	latest, hasUpdate, err := install.CheckLatestVersion()
+	channel := install.UpdateChannel(latest)
+	resp := map[string]interface{}{
+		"status":          1,
+		"current_version": version.VERSION,
+		"has_update":      hasUpdate,
+		"latest_version":  latest,
+		"repo":            channel["repo"],
+		"repo_url":        channel["repo_url"],
+		"release_url":     channel["release_url"],
+		"clients":         server.GetNPCUpdateClients(latest),
+		"tasks":           server.GetNPCUpdateTasks(8),
+	}
+	if err != nil {
+		resp["update_error"] = err.Error()
+	}
+	s.Data["json"] = resp
+	s.ServeJSON()
+	s.StopRun()
+}
+
+// NPCUpdate pushes an update command from NPS to connected NPC clients.
+// Optional params: client_id (single client; omit/0 = all), version (release tag).
+func (s *IndexController) NPCUpdate() {
+	if !s.isAdminSession() {
+		s.AjaxErr("仅管理员可操作")
+		return
+	}
+	clientID := s.GetIntNoErr("client_id")
+	targetVersion := strings.TrimSpace(s.GetString("version"))
+	if targetVersion != "" && !install.IsValidReleaseTag(targetVersion) {
+		s.AjaxErr("目标版本号格式不合法")
+		return
+	}
+	if targetVersion == "" {
+		latest, _, err := install.CheckLatestVersion()
+		if err != nil {
+			s.AjaxErr("检查最新版本失败：" + err.Error())
+			return
+		}
+		targetVersion = latest
+	}
+	task, err := server.PushNPCUpdate(targetVersion, clientID)
+	if err != nil {
+		s.AjaxErr(err.Error())
+		return
+	}
+	s.Data["json"] = map[string]interface{}{
+		"status": 1,
+		"msg":    "NPC 更新指令已下发",
+		"task":   task,
 	}
 	s.ServeJSON()
 	s.StopRun()

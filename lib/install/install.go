@@ -13,9 +13,63 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 )
+
+const defaultUpdateRepo = "1091062720/nps"
+
+// updateRepo controls where NPS/NPC check for releases and download update binaries.
+// The default points at this repository so custom builds update from their own
+// release channel instead of the upstream author's channel. It can be overridden
+// at runtime with NPS_UPDATE_REPO (for example: owner/repo).
+var updateRepo = defaultUpdateRepo
+
+var validReleaseTag = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+func init() {
+	if v := strings.TrimSpace(os.Getenv("NPS_UPDATE_REPO")); v != "" {
+		updateRepo = strings.Trim(v, "/")
+	}
+}
+
+// UpdateRepo returns the GitHub repository used for release checks and updates.
+func UpdateRepo() string {
+	return strings.Trim(updateRepo, "/")
+}
+
+func releaseAPIURL() string {
+	return "https://api.github.com/repos/" + UpdateRepo() + "/releases/latest"
+}
+
+func releasePageURL(tag string) string {
+	return "https://github.com/" + UpdateRepo() + "/releases/tag/" + tag
+}
+
+func releaseDownloadURL(tag, filename string) string {
+	return "https://github.com/" + UpdateRepo() + "/releases/download/" + tag + "/" + filename
+}
+
+// IsValidReleaseTag reports whether tag is safe to embed in a release URL.
+func IsValidReleaseTag(tag string) bool {
+	return validReleaseTag.MatchString(tag)
+}
+
+// UpdateChannel returns the repository and latest release URL for UI display.
+func UpdateChannel(tag string) map[string]string {
+	repo := UpdateRepo()
+	return map[string]string{
+		"repo":       repo,
+		"repo_url":   "https://github.com/" + repo,
+		"release_url": func() string {
+			if tag == "" {
+				return "https://github.com/" + repo + "/releases/latest"
+			}
+			return releasePageURL(tag)
+		}(),
+	}
+}
 
 // Keep it in sync with the template from service_sysv_linux.go file
 // Use "ps | grep -v grep | grep $(get_pid)" because "ps PID" may not work on OpenWrt
@@ -161,7 +215,13 @@ func UpdateNps() (updated bool, err error) {
 }
 
 func fetchLatestVersion() (string, error) {
-	resp, err := metadataClient.Get("https://api.github.com/repos/yisier/nps/releases/latest")
+	req, err := http.NewRequest(http.MethodGet, releaseAPIURL(), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "nps-updater")
+	resp, err := metadataClient.Do(req)
 	if err != nil {
 		return "", err
 	}
@@ -206,18 +266,36 @@ func compareVersion(a, b string) int {
 }
 
 func parseVersion(v string) []int {
-	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
-	parts := strings.Split(v, ".")
-	nums := make([]int, len(parts))
-	for i, part := range parts {
-		for _, c := range part {
-			if c < '0' || c > '9' {
-				break
-			}
-			nums[i] = nums[i]*10 + int(c-'0')
+	// Extract every numeric component. This accepts both plain versions
+	// ("v0.26.41") and release tags with a prefix ("custom-v0.26.41.1").
+	nums := make([]int, 0, 4)
+	v = strings.TrimSpace(v)
+	for i := 0; i < len(v); {
+		if v[i] < '0' || v[i] > '9' {
+			i++
+			continue
 		}
+		n := 0
+		for i < len(v) && v[i] >= '0' && v[i] <= '9' {
+			n = n*10 + int(v[i]-'0')
+			i++
+		}
+		nums = append(nums, n)
+	}
+	if len(nums) == 0 {
+		return []int{0}
 	}
 	return nums
+}
+
+// CompareVersion compares two version/tag strings numerically, returning -1, 0 or 1.
+func CompareVersion(a, b string) int {
+	return compareVersion(a, b)
+}
+
+// IsVersionOlder reports whether current is older than latest.
+func IsVersionOlder(current, latest string) bool {
+	return compareVersion(current, latest) < 0
 }
 
 func UpdateNpc() {
@@ -237,32 +315,73 @@ func UpdateNpc() {
 // UpdateNpcNew 检查并替换客户端到最新版本。
 // 返回 true 表示已用新版本替换当前二进制，调用方可以据此重启已注册的系统服务。
 func UpdateNpcNew() bool {
-	latest, err := fetchLatestVersion()
+	updated, err := ApplyNpcUpdate("", nil)
 	if err != nil {
-		log.Println("获取最新版本失败：", err)
+		log.Println("更新失败：", err)
 		return false
 	}
-	fmt.Println("最新版本为：", latest)
-	if compareVersion(version.VERSION, latest) >= 0 {
+	if !updated {
 		fmt.Println("当前已是最新版本，无需更新")
-		return false
 	}
-	tempDir := filepath.Join(common.GetAppPath(), "temp")
-	destPath, err := downloadLatest2("client", tempDir)
+	return updated
+}
+
+// UpdateProgress reports a client-side update stage to the caller (normally NPS).
+type UpdateProgress func(stage, message string)
+
+// ApplyNpcUpdate replaces the NPC executable with targetVersion (or the latest
+// release when targetVersion is empty). It returns updated=false when the
+// current binary is already at least targetVersion.
+func ApplyNpcUpdate(targetVersion string, progress UpdateProgress) (updated bool, err error) {
+	if targetVersion == "" {
+		targetVersion, err = fetchLatestVersion()
+		if err != nil {
+			return false, fmt.Errorf("获取最新版本失败: %w", err)
+		}
+	}
+	if !IsValidReleaseTag(targetVersion) {
+		return false, fmt.Errorf("版本号格式不合法: %q", targetVersion)
+	}
+	log.Println("目标版本：", targetVersion)
+	if compareVersion(version.VERSION, targetVersion) >= 0 {
+		return false, nil
+	}
+	notify := func(stage, message string) {
+		if progress != nil {
+			progress(stage, message)
+		}
+	}
+
+	notify("downloading", "正在下载 "+targetVersion)
+	base := common.GetTmpPath()
+	if err = os.MkdirAll(base, 0755); err != nil {
+		return false, fmt.Errorf("创建临时目录失败: %w", err)
+	}
+	tempDir, err := os.MkdirTemp(base, "npc-update-*")
 	if err != nil {
-		log.Println("下载更新失败：", err)
-		return false
+		return false, fmt.Errorf("创建更新临时目录失败: %w", err)
 	}
-	if err := copyStaticFileReplaceNpc(destPath, common.GetAppPath()); err != nil {
-		log.Println("替换客户端文件失败：", err)
-		return false
+	defer os.RemoveAll(tempDir)
+
+	destPath, err := downloadVersionAndUnpack("client", tempDir, targetVersion)
+	if err != nil {
+		return false, fmt.Errorf("下载更新失败: %w", err)
 	}
-	fmt.Println("更新成功")
-	return true
+	notify("installing", "下载完成，正在替换 NPC 程序")
+	if err = copyStaticFileReplaceNpc(destPath, common.GetAppPath()); err != nil {
+		return false, fmt.Errorf("替换客户端文件失败: %w", err)
+	}
+	return true, nil
 }
 
 type release struct {
-	TagName string `json:"tag_name"`
+	TagName     string `json:"tag_name"`
+	Name        string `json:"name"`
+	HTMLURL     string `json:"html_url"`
+	Body        string `json:"body"`
+	PublishedAt string `json:"published_at"`
+	Draft       bool   `json:"draft"`
+	Prerelease  bool   `json:"prerelease"`
 }
 
 func downloadLatest(bin string) (string, error) {
@@ -276,31 +395,27 @@ func downloadLatest2(bin string, path string) (string, error) {
 // downloadAndUnpack fetches the latest release package for the current OS/arch.
 // Releases ship as .tar.gz (see build.assets.sh / release.yml).
 func downloadAndUnpack(bin, unpackPath string) (string, error) {
-	data, err := metadataClient.Get("https://api.github.com/repos/yisier/nps/releases/latest")
+	ver, err := fetchLatestVersion()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("获取版本信息失败: %w", err)
 	}
-	defer data.Body.Close()
-	if data.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("获取版本信息失败: HTTP %d", data.StatusCode)
+	return downloadVersionAndUnpack(bin, unpackPath, ver)
+}
+
+func downloadVersionAndUnpack(bin, unpackPath, ver string) (string, error) {
+	if !IsValidReleaseTag(ver) {
+		return "", fmt.Errorf("版本号格式不合法: %q", ver)
 	}
-	b, err := ioutil.ReadAll(data.Body)
-	if err != nil {
-		return "", err
-	}
-	rl := new(release)
-	if err := json.Unmarshal(b, rl); err != nil {
-		return "", err
-	}
-	if rl.TagName == "" {
-		return "", errors.New("无法解析最新版本号")
-	}
-	ver := rl.TagName
 	fmt.Println("the latest version is", ver)
 	filename := runtime.GOOS + "_" + runtime.GOARCH + "_" + bin + ".tar.gz"
-	downloadUrl := fmt.Sprintf("https://github.com/yisier/nps/releases/download/%s/%s", ver, filename)
+	downloadUrl := releaseDownloadURL(ver, filename)
 	fmt.Println("download package from ", downloadUrl)
-	resp, err := http.Get(downloadUrl)
+	req, err := http.NewRequest(http.MethodGet, downloadUrl, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "nps-updater")
+	resp, err := metadataClient.Do(req)
 	if err != nil {
 		return "", err
 	}

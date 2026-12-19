@@ -3,14 +3,18 @@ package client
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"net"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"ehang.io/nps/lib/install"
 	"ehang.io/nps/lib/nps_mux"
+	"ehang.io/nps/lib/version"
 	"github.com/pires/go-proxyproto"
 
 	"github.com/astaxie/beego/logs"
@@ -36,6 +40,7 @@ type TRPClient struct {
 	once           sync.Once
 	closeCh        chan struct{} // closed when client is shutting down; stops ping
 	logger         Logger        // 每客户端独立的 logger，未设置时使用全局 logger
+	updateMu       sync.Mutex    // serializes NPC self-update requests
 }
 
 // Logger 客户端日志接口，GUI / CLI 均可注入实现
@@ -180,9 +185,82 @@ mainLoop:
 				}
 				go s.newUdpConn(localAddr, string(lAddr), string(pwd))
 			}
+		case common.NPC_UPDATE:
+			payload, err := s.signal.GetShortLenContent()
+			if err != nil {
+				s.logWarn("read npc update command failed: %s", err.Error())
+				break mainLoop
+			}
+			var cmd common.NPCUpdateCommand
+			if err := json.Unmarshal(payload, &cmd); err != nil || cmd.TaskID == "" {
+				s.logWarn("invalid npc update command from server")
+				continue
+			}
+			// Downloading and restarting must not block the main signal loop.
+			go s.handleNPCUpdate(s.signal, cmd)
 		}
 	}
 	s.Close()
+}
+
+func (s *TRPClient) sendNPCUpdateNotice(sig *conn.Conn, notice common.NPCUpdateNotice) {
+	if sig == nil {
+		return
+	}
+	if _, err := sig.SendHealthInfo(common.EncodeNPCUpdateNotice(notice), "true"); err != nil {
+		s.logWarn("send npc update notice failed: %s", err.Error())
+	}
+}
+
+// handleNPCUpdate applies an update pushed from the NPS web console and reports
+// progress back over WORK_MAIN. On Linux the updated executable re-execs itself
+// in place, which also works for the binary being PID 1 in a Docker container.
+func (s *TRPClient) handleNPCUpdate(sig *conn.Conn, cmd common.NPCUpdateCommand) {
+	if !s.updateMu.TryLock() {
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: "error", Message: "已有更新任务正在执行",
+		})
+		return
+	}
+	defer s.updateMu.Unlock()
+
+	s.logInfo("received npc update command: task=%s target=%s current=%s", cmd.TaskID, cmd.Version, version.VERSION)
+	s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+		TaskID: cmd.TaskID, Stage: "accepted", Version: version.VERSION, Message: "NPC 已接收更新指令",
+	})
+	updated, err := install.ApplyNpcUpdate(cmd.Version, func(stage, message string) {
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: stage, Message: message,
+		})
+	})
+	if err != nil {
+		s.logError("npc update failed: %s", err.Error())
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: "error", Message: err.Error(),
+		})
+		return
+	}
+	if !updated {
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: "skipped", Version: version.VERSION, Message: "当前已是最新版本 " + version.VERSION,
+		})
+		return
+	}
+	s.logInfo("npc update installed, restarting into new binary (task=%s target=%s)", cmd.TaskID, cmd.Version)
+	s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+		TaskID: cmd.TaskID, Stage: "success", Version: cmd.Version, Message: "新版本已安装，正在重启客户端",
+	})
+	time.Sleep(500 * time.Millisecond)
+	if err := install.RestartSelf(); err != nil {
+		if runtime.GOOS == "windows" {
+			s.logWarn("npc update installed; restart is required on Windows: %s", err.Error())
+			return
+		}
+		s.logError("npc update installed but self-restart failed: %s", err.Error())
+		s.sendNPCUpdateNotice(sig, common.NPCUpdateNotice{
+			TaskID: cmd.TaskID, Stage: "error", Message: "新版本已安装，但自动重启失败: " + err.Error(),
+		})
+	}
 }
 
 func (s *TRPClient) newUdpConn(localAddr, rAddr string, md5Password string) {

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -30,6 +30,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Determine build version
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == custom-v* ]]; then
+            echo "version=${GITHUB_REF_NAME#custom-v}" >> "$GITHUB_OUTPUT"
+          else
+            v=$(sed -n 's/^[[:space:]]*var VERSION = "\([^"]*\)".*/\1/p' lib/version/version.go | head -n1)
+            echo "version=${v:-0.26.41.1}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -61,5 +71,50 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  release-binaries:
+    if: startsWith(github.ref, 'refs/tags/custom-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Build release binaries
+        run: |
+          set -e
+          VERSION="${GITHUB_REF_NAME#custom-v}"
+          LDFLAGS="-s -w -X ehang.io/nps/lib/version.VERSION=${VERSION}"
+          mkdir -p release
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o release/nps ./cmd/nps/nps.go
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o release/npc ./cmd/npc/npc.go
+          tar -C release -czf release/linux_amd64_server.tar.gz nps
+          tar -C release -czf release/linux_amd64_client.tar.gz npc
+          rm -f release/nps release/npc
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o release/npc.exe ./cmd/npc/npc.go
+          tar -C release -czf release/windows_amd64_client.tar.gz npc.exe
+          rm -f release/npc.exe
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o release/npc-arm64 ./cmd/npc/npc.go
+          tar -C release -czf release/linux_arm64_client.tar.gz npc-arm64
+          rm -f release/npc-arm64
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" \
+              --notes "Custom NPS/NPC build $GITHUB_REF_NAME" --latest
+          gh release upload "$GITHUB_REF_NAME" release/*.tar.gz --clobber

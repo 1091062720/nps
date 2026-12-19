@@ -57,6 +57,9 @@ type Bridge struct {
 	SecretChan     chan *conn.Secret
 	runList        sync.Map //map[int]interface{}
 	disconnectTime int
+	updateMu       sync.Mutex
+	updateTasks    map[string]*NPCUpdateTask
+	updateOrder    []string
 }
 
 func NewTunnel(tunnelPort int, tunnelType string, runList sync.Map, disconnectTime int) *Bridge {
@@ -151,6 +154,8 @@ func (s *Bridge) GetHealthFromClient(id int, c *conn.Conn) {
 	for {
 		if info, status, err := c.GetHealthInfo(); err != nil {
 			break
+		} else if notice, ok := common.DecodeNPCUpdateNotice(info, status); ok {
+			s.HandleNPCUpdateNotice(id, notice)
 		} else if !status { //the status is true , return target to the targetArr
 			file.GetDb().JsonDb.Tasks.Range(func(key, value interface{}) bool {
 				v := value.(*file.Tunnel)

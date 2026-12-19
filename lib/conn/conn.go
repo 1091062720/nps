@@ -28,6 +28,9 @@ import (
 type Conn struct {
 	Conn net.Conn
 	Rb   []byte
+	// writeMu serializes complete writes: control frames and health/update
+	// notices may be written from different goroutines on the signal conn.
+	writeMu sync.Mutex
 }
 
 //new conn
@@ -132,7 +135,8 @@ func (s *Conn) WriteLenContent(buf []byte) (err error) {
 	if b, err = GetLenBytes(buf); err != nil {
 		return
 	}
-	return binary.Write(s.Conn, binary.LittleEndian, b)
+	_, err = s.Write(b)
+	return err
 }
 
 //read flag
@@ -275,6 +279,8 @@ func (s *Conn) Close() error {
 
 //write
 func (s *Conn) Write(b []byte) (int, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	return s.Conn.Write(b)
 }
 
